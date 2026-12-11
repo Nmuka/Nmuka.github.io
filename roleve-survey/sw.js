@@ -1,6 +1,6 @@
 /* ROLEVE Survey service worker: the app works with no signal on site. Bump VERSION on every release. */
-const VERSION = 'roleve-v5.0.0';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'geo.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+const VERSION = 'roleve-v5.1.0';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'geo.js', 'vendor/three.min.js', 'vendor/OrbitControls.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   ...['Barlow-400', 'Barlow-500', 'Barlow-600', 'BarlowCondensed-600', 'BarlowCondensed-700'].flatMap(f => [`fonts/${f}-latin.woff2`, `fonts/${f}-latin-ext.woff2`])];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL))); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('roleve-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
