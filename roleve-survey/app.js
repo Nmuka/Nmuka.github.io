@@ -49,7 +49,7 @@ async function offer(name,data){
 }
 
 /* ---------- app shell ---------- */
-const APPV='5.1';
+const APPV='5.2';
 let INST=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();INST=e;if(S.view==='home')render()});
 window.addEventListener('appinstalled',()=>{INST=null;toast('Installed. Open ROLEVE from your home screen.')});
 const calNote=()=>{const st=calState();return st.ready?`<p style="margin-top:6px"><span class="tag ok">Calibrated</span> <button class=lnk data-act=calib>Check calibration</button></p>`:`<p style="margin-top:6px"><span class="tag warn">${st.c.pivot||st.c.scale?'Calibration incomplete or old':'Phone not calibrated'}</span> <button class=lnk data-act=calib>Calibrate</button></p>`};
@@ -207,12 +207,12 @@ function markerFrom2(A,dA,B,dB,side){const d=dist(A,B);if(!(d>0))return{err:'Pic
 function vFloor(){const sv=S.sv;return `<header class=bar><button class=ib data-act=back aria-label=Back>‹</button><div class=grow><h1>Floor plan</h1><div class=sub>${esc(sv.name)}</div></div><button class=ib data-act=v3d>3D</button><button class=ib data-act=report>Report</button></header>
  <div class=work><div class=fig id=fBox><svg id=fplan></svg><div class=stats id=fstats></div><div class=hint id=fhint></div></div><section class=panel id=fpanel></section></div>`}
 function drawFloor(){const box=$('#fBox');if(!box)return;const sv=S.sv,W=box.clientWidth,H=box.clientHeight;const res=floorSVG(sv,S.lvl,W,H,{live:true,sel:S.fsel,zone:S.zone,T:S.ffreeze,pad:40,top:W<520?84:64,smax:160});S.fT=res.T;
- const svg=$('#fplan');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=strip(res.svg);const rs=sv.rooms.filter(r=>(r.level||'Ground floor')===S.lvl);
+ const svg=$('#fplan');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=strip(res.svg)+adjSVG();const rs=sv.rooms.filter(r=>(r.level||'Ground floor')===S.lvl);
  $('#fstats').innerHTML=`<span>${esc(S.lvl)}</span><span>${rs.filter(r=>r.pos).length}/${rs.length} rooms placed</span><span>${sv.ctrl.filter(m=>m.level===S.lvl).length} markers</span>`;
  $('#fhint').textContent=rs.some(r=>!r.pos)?'Faded rooms are not placed yet. Drag them into position, or tie them to markers.':'Drag a room to adjust it. Rooms tied to two markers stay fixed.'}
 function drawFPanel(){const sv=S.sv,p=$('#fpanel'),L=lvls(sv);const tab=(k,l)=>`<button role=tab aria-selected="${S.ftab===k}" data-act=ftab data-t=${k}>${l}</button>`;
  let h=L.length>1?`<div class=chips style="margin-bottom:10px">${L.map(l=>`<button class=chip aria-pressed="${l===S.lvl}" data-act=flvl data-v="${esc(l)}">${esc(l)}</button>`).join('')}</div>`:'';
- h+=`<div class=tabs role=tablist style="grid-template-columns:repeat(3,minmax(0,1fr))">${tab('rooms','Rooms')}${tab('markers','Markers')}${tab('zones','Zones')}</div>`;
+ h+=`<div class=tabs role=tablist style="grid-template-columns:repeat(4,minmax(0,1fr))">${tab('rooms','Rooms')}${tab('markers','Markers')}${tab('adjust','Adjust')}${tab('zones','Zones')}</div>`;
  const rooms=sv.rooms.filter(r=>(r.level||'Ground floor')===S.lvl);const ms=sv.ctrl.filter(m=>m.level===S.lvl);
  if(S.ftab==='rooms'){const r=rooms.find(x=>x.id===S.fsel);
   if(r){const pos=r.pos||{x:0,y:0,rot:0};h+=`<div class=box><h3>${esc(r.name)}</h3><p class="small mut">${esc(fitTxt(r))}</p>
@@ -229,17 +229,18 @@ function drawFPanel(){const sv=S.sv,p=$('#fpanel'),L=lvls(sv);const tab=(k,l)=>`
    <div class=chips style="margin-top:10px"><button class=chip aria-pressed="${S.mSide!=='R'}" data-act=mSide data-v=L>Left of the line</button><button class=chip aria-pressed="${S.mSide==='R'}" data-act=mSide data-v=R>Right of the line</button></div><p class="small mut">Left or right as you stand on the first marker looking at the second.</p>`
    :`<div class=grid2><label class=f>X m<input type=number step=any inputmode=decimal id=mX value="${ms.length?'':'0'}"></label><label class=f>Y m<input type=number step=any inputmode=decimal id=mY value="${ms.length?'':'0'}"></label></div><p class="small mut">${ms.length===0?'The first marker is the origin, 0, 0.':ms.length===1?'Tip: put the second marker on the X axis: X = laser distance from '+esc(ms[0].lab)+', Y = 0.':''}</p>`}
   <button class="btn go" data-act=mAdd style="margin-top:10px">Add ${esc(nl)}</button></div>`;
-  if(ms.length)h+=`<ul class=list>${ms.map(m=>`<li><button class=pinbtn data-act=mEdit data-id="${esc(m.id)}"><span class=num style="background:var(--hv);border-radius:6px">${esc(m.lab)}</span><div><b>${f2(m.x)}, ${f2(m.y)} m</b><div class="small mut">${esc(m.how||'')} · ${sv.rooms.filter(r=>(r.ties||[]).some(t=>t.m===m.id)).length} tied</div></div></button></li>`).join('')}</ul>`;
+  if(ms.length)h+=`<ul class=list>${ms.map(m=>`<li><button class=pinbtn data-act=mEdit data-id="${esc(m.id)}"><span class=num style="background:var(--hv);border-radius:6px">${esc(m.lab)}</span><div><b>${f2(m.x)}, ${f2(m.y)} m</b><div class="small mut">${m.code!=null?'Target T'+esc(m.code)+' · ':''}${esc(m.how||'')} · ${sv.rooms.filter(r=>(r.ties||[]).some(t=>t.m===m.id)).length} tied</div></div></button></li>`).join('')}</ul>`;
   if(ms.length>=2){h+=`<div class=box style="margin-top:12px"><h3>Check distances</h3><p class="small mut">Measure between two markers you did not use to set each other. The difference shows how well the network closes.</p>
    <div class=grid3><label class=f>From<select id=cA>${opts(ms[0].id)}</select></label><label class=f>To<select id=cB>${opts(ms[ms.length-1].id)}</select></label><label class=f>Measured m<input type=number step=any inputmode=decimal id=cD></label></div><button class=btn data-act=cAdd style="margin-top:8px">Add check</button>
    ${(sv.checks||[]).filter(c=>mk(sv,c.a)&&mk(sv,c.b)&&mk(sv,c.a).level===S.lvl).map(c=>{const d=dist(mk(sv,c.a),mk(sv,c.b)),df=c.d-d;return `<div class=row style="justify-content:space-between;border-bottom:1px solid var(--rule);padding:8px 0"><span>${esc(mk(sv,c.a).lab)} to ${esc(mk(sv,c.b).lab)}: measured ${f2(c.d)}, plan ${f2(d)} m</span><span class=tag style="color:#fff;background:${Math.abs(df)<.02?'var(--r1)':Math.abs(df)<.05?'var(--r2)':'var(--r3)'}">${df>=0?'+':'−'}${Math.abs(df*100).toFixed(1)} cm</span><button class=ib style="color:var(--r3);border-color:var(--rule)" data-act=cDel data-id="${esc(c.id)}">Remove</button></div>`}).join('')}</div>`}}
+ else if(S.ftab==='adjust')h+=adjPanel();
  else{const zs=zoneStats(sv,S.lvl);h+=`<p class="small mut">Group rooms into zones or wings on the Rooms tab. A zone closes when every room is tied to at least two markers and fits them within 2 cm.</p>
   ${S.zone?`<button class=btn data-act=fzone data-v="" style="margin-bottom:10px">Show all zones</button>`:''}<ul class=list>${zs.map(z=>`<li><button class=pinbtn data-act=fzone data-v="${esc(z.zone)}"><span class=dot style="background:${z.st.c};width:16px;height:16px"></span><div><b>${esc(z.zone||'No zone')}</b> <span class="small mut">${z.rooms} room${z.rooms===1?'':'s'}${z.rms!=null?' · RMS '+(z.rms*100).toFixed(1)+' cm':''}</span><div class=small>${esc(z.st.t)}</div></div></button></li>`).join('')}</ul>`}
  p.innerHTML=h}
 function markerSheet(id){const sv=S.sv,m=mk(sv,id);if(!m)return;sheet(`<div class=stack><h2>Marker ${esc(m.lab)}</h2><div class=grid3><label class=f>Label<input id=meL value="${esc(m.lab)}"></label><label class=f>X m<input type=number step=any id=meX value="${f2(m.x)}"></label><label class=f>Y m<input type=number step=any id=meY value="${f2(m.y)}"></label></div>
- <label class=f>Notes<input id=meN value="${esc(m.n||'')}" placeholder="Where it is, e.g. corridor junction by lift"></label><p class="small mut">${esc(m.how||'')}. Moving it re-fits every room tied to it.</p>
+ <div class=grid2><label class=f>Notes<input id=meN value="${esc(m.n||'')}" placeholder="Where it is, e.g. corridor junction by lift"></label><label class=f>Printed target no.<input type=number id=meC min=0 max=249 value="${m.code!=null?esc(m.code):''}" placeholder="e.g. 3 for T3"></label></div><p class="small mut">${esc(m.how||'')}. Moving it re-fits every room tied to it.</p>
  <div class=row style="justify-content:space-between"><div class=row><button class="btn go" id=meS>Save</button><button class="btn ghost" data-act=close>Cancel</button></div><button class="btn warn" id=meD>Delete</button></div></div>`,p=>{
- p.querySelector('#meS').onclick=()=>{m.lab=p.querySelector('#meL').value||m.lab;const x=+p.querySelector('#meX').value,y=+p.querySelector('#meY').value;if(isFinite(x)&&isFinite(y)&&(x!==m.x||y!==m.y)){m.x=r2(x);m.y=r2(y);m.how='Edited by hand'}m.n=p.querySelector('#meN').value;solveAll(sv);save();closeSheet();drawFloor();drawFPanel()};
+ p.querySelector('#meS').onclick=()=>{m.lab=p.querySelector('#meL').value||m.lab;const x=+p.querySelector('#meX').value,y=+p.querySelector('#meY').value;if(isFinite(x)&&isFinite(y)&&(x!==m.x||y!==m.y)){m.x=r2(x);m.y=r2(y);m.how='Edited by hand'}m.n=p.querySelector('#meN').value;const cv=p.querySelector('#meC').value;m.code=cv===''?null:Math.round(+cv);solveAll(sv);save();closeSheet();drawFloor();drawFPanel()};
  p.querySelector('#meD').onclick=()=>{sv.ctrl=sv.ctrl.filter(x=>x!==m);sv.rooms.forEach(r=>(r.ties||[]).forEach(t=>{if(t.m===m.id)t.m=null}));solveAll(sv);save();closeSheet();drawFloor();drawFPanel()}})}
 function tiesBox(r){const sv=S.sv,ms=sv.ctrl.filter(m=>m.level===r.level);let h=`<div class=box><h3>Control markers in this room</h3>`;
  if(!sv.ctrl.length)return h+`<p class="small mut">No markers yet. Set them up on the floor plan first, then tie rooms to them here.</p><button class=btn data-act=floor>Open floor plan</button></div>`;
@@ -254,12 +255,12 @@ const pinCol=p=>p.k==='defect'?({1:'#1f9d55',2:'#d99000',3:'#d93025'}[p.r]||'#d9
 function bounds(r,extra){const gx=(r.grid||{x:[]}).x,gy=(r.grid||{y:[]}).y,gp=gx.length&&gy.length?[{x:Math.min(...gx),y:Math.min(...gy)},{x:Math.max(...gx),y:Math.max(...gy)}]:[];const a=[...r.pts,...r.pins,...(r.els||[]).flatMap(elPts),...gp,...(extra||[])];if(!a.length)return{x0:-.5,y0:-.5,x1:4.5,y1:3.5};
  let x0=Math.min(...a.map(p=>p.x)),x1=Math.max(...a.map(p=>p.x)),y0=Math.min(...a.map(p=>p.y)),y1=Math.max(...a.map(p=>p.y));
  if(x1-x0<1.5){const c=(x0+x1)/2;x0=c-.75;x1=c+.75}if(y1-y0<1.5){const c=(y0+y1)/2;y0=c-.75;y1=c+.75}return{x0,y0,x1,y1}}
-function fitT(b,W,H,pad,smax,top){top=top??pad;const s=Math.min((W-2*pad)/(b.x1-b.x0),(H-pad-top)/(b.y1-b.y0),smax||240);return{s,ox:(W-(b.x1-b.x0)*s)/2-b.x0*s,oy:top+(H-pad-top-(b.y1-b.y0)*s)/2-b.y0*s}}
+function fitT(b,W,H,pad,smax,top){top=top??pad;let s=Math.min((W-2*pad)/(b.x1-b.x0),(H-pad-top)/(b.y1-b.y0),smax||240);if(!(s>.5))s=.5;return{s,ox:(W-(b.x1-b.x0)*s)/2-b.x0*s,oy:top+(H-pad-top-(b.y1-b.y0)*s)/2-b.y0*s}}
 function planSVG(r,W,H,o={}){
  const C=PAL[o.print?'print':'screen'],st=(f,s,w,x)=>`style="fill:${f||'none'};stroke:${s||'none'};stroke-width:${w||0}${x||''}"`;
  const T=o.T||fitT(bounds(r,o.ghost?[o.ghost.b]:[]),W,H,o.pad??(o.small?10:44),o.smax,o.top);const X=x=>+(x*T.s+T.ox).toFixed(1),Y=y=>+(y*T.s+T.oy).toFixed(1);const LY=o.lay||{arch:1,str:1,grid:1,dims:1,pins:1,text:1,ctrl:1};
  let g=o.bare?'':`<rect width="${W}" height="${H}" ${st(C.paper)}/>`;
- if(!o.small&&!o.bare){const step=T.s>110?.5:1;const gx0=Math.floor(-T.ox/T.s/step)*step,gy0=Math.floor(-T.oy/T.s/step)*step;
+ if(!o.small&&!o.bare&&T.s>4&&W>0&&H>0){const step=T.s>110?.5:1;const gx0=Math.floor(-T.ox/T.s/step)*step,gy0=Math.floor(-T.oy/T.s/step)*step;
   for(let x=gx0;X(x)<=W;x+=step){const maj=Math.abs(x-Math.round(x))<1e-6;g+=`<line x1="${X(x)}" y1="0" x2="${X(x)}" y2="${H}" ${st(0,maj?C.grid:C.grid2,1)}/>`}
   for(let y=gy0;Y(y)<=H;y+=step){const maj=Math.abs(y-Math.round(y))<1e-6;g+=`<line x1="0" y1="${Y(y)}" x2="${W}" y2="${Y(y)}" ${st(0,maj?C.grid:C.grid2,1)}/>`}}
  const p=r.pts,ws=walls(r),sg=sArea(p)>=0?1:-1,lw=o.small?2.5:4.5;
@@ -306,7 +307,7 @@ async function fillThumbs(root){for(const im of root.querySelectorAll('img[data-
 
 /* ---------- views ---------- */
 function render(){setLast();const a=$('#app');closeSheet();if(S.view!=='3d'&&typeof dispose3D==='function')dispose3D();
- if(S.view==='home')a.innerHTML=vHome();else if(S.view==='survey')a.innerHTML=vSurvey();else if(S.view==='room'){histInit();a.innerHTML=vRoom();drawPlan();drawPanel()}else if(S.view==='report'){a.innerHTML=vReportShell();fillReport()}else if(S.view==='calib')a.innerHTML=vCalib();else if(S.view==='3d'){a.innerHTML=v3dView();mount3D()}else if(S.view==='settings'){a.innerHTML=vSettings();if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{const q=$('#quota');if(q&&e.quota)q.textContent='Using '+(e.usage/1048576).toFixed(1)+' MB of '+(e.quota/1073741824).toFixed(1)+' GB available.'}).catch(()=>{})}else if(S.view==='floor'){if(!lvls(S.sv).includes(S.lvl))S.lvl=lvls(S.sv)[0]||'Ground floor';a.innerHTML=vFloor();drawFloor();drawFPanel()}
+ if(S.view==='home')a.innerHTML=vHome();else if(S.view==='survey')a.innerHTML=vSurvey();else if(S.view==='room'){histInit();a.innerHTML=vRoom();drawPlan();drawPanel()}else if(S.view==='report'){a.innerHTML=vReportShell();fillReport()}else if(S.view==='calib')a.innerHTML=vCalib();else if(S.view==='targets')a.innerHTML=vTargets();else if(S.view==='3d'){a.innerHTML=v3dView();mount3D()}else if(S.view==='settings'){a.innerHTML=vSettings();if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{const q=$('#quota');if(q&&e.quota)q.textContent='Using '+(e.usage/1048576).toFixed(1)+' MB of '+(e.quota/1073741824).toFixed(1)+' GB available.'}).catch(()=>{})}else if(S.view==='floor'){if(!lvls(S.sv).includes(S.lvl))S.lvl=lvls(S.sv)[0]||'Ground floor';a.innerHTML=vFloor();drawFloor();drawFPanel()}
  window.scrollTo(0,0)}
 function vHome(){const L=[...S.list].sort((a,b)=>(b.updated||0)-(a.updated||0));
  const demo={name:'Living room',pts:[{x:0,y:0},{x:5.2,y:0},{x:5.2,y:4.1},{x:2,y:4.1},{x:2,y:3},{x:0,y:3}],closed:true,open:[{w:0,o:1.4,len:1.6,k:'window'},{w:3,o:.1,len:.9,k:'door'}],pins:[{id:'a',x:2.2,y:.35,k:'defect',r:2},{id:'b',x:.35,y:2.5,k:'defect',r:3},{id:'c',x:4.7,y:2,k:'note'}]};
@@ -413,6 +414,7 @@ function qaHTML(sv){const qa=(sv.qa||[]).filter(q=>sv.rooms.some(r=>r.id===q.roo
  if(laser.length)h+=`<li>${laser.length} room${laser.length>1?'s':''} measured wall by wall with laser or tape. Closing errors were spread over the walls in proportion to length.</li>`;
  if(qa.length)h+=`<li>${qa.length} AR capture session${qa.length>1?'s':''} on ${esc([...new Set(qa.map(q=>q.device))].join(', '))}. Every AR point is the average of about 0.6 s of readings taken with the phone held still.</li>`;
  if(sv.ctrl.length)h+=`<li>${sv.ctrl.length} control markers on ${lv.length} level${lv.length>1?'s':''}, fixed by laser. ${tied} of ${rooms.length} rooms are fitted to two or more markers.</li>`;
+ for(const[lv,a]of Object.entries(sv.adj||{}))h+=`<li>${esc(lv)}: least-squares network adjustment of ${a.n} measurements (${a.dof} redundant), fit factor ${a.s0!=null?a.s0.toFixed(2):'–'}, largest marker error ellipse ±${mm(a.worstE)} at 95%.${a.flag&&a.flag.length?' Flagged: '+esc(a.flag.join('; '))+'.':' No measurement failed the outlier test.'}</li>`;
  if(sv.checks.length)h+=`<li>${sv.checks.length} independent check distance${sv.checks.length>1?'s':''} between markers (see each floor plan).</li>`;
  h+='</ul>';
  if(qa.length){const nm=id=>(rooms.find(r=>r.id===id)||{}).name||'';
@@ -502,7 +504,7 @@ const ACT={
  fpOpen:()=>{const r=S.sv.rooms.find(x=>x.id===S.fsel);if(r){S.tab='room';open(S.sv,r)}},
  mHow:b=>{S.mHow=b.dataset.v;drawFPanel()},mSide:b=>{S.mSide=b.dataset.v;const k=['mdA','mdB'].map(i=>$('#'+i).value);drawFPanel();$('#mdA').value=k[0];$('#mdB').value=k[1]},
  mAdd:()=>{const sv=S.sv,ms=sv.ctrl.filter(m=>m.level===S.lvl);const lab='M'+(sv.ctrl.reduce((n,m)=>Math.max(n,+(String(m.lab).match(/\d+$/)||[0])[0]),0)+1);let m;
-  if(ms.length>=2&&S.mHow!=='xy'){const A=mk(sv,$('#mA').value),B=mk(sv,$('#mB').value),dA=+$('#mdA').value,dB=+$('#mdB').value;if(!(dA>0&&dB>0)){toast('Enter both laser distances');return}const q=markerFrom2(A,dA,B,dB,S.mSide);if(q.err){toast(q.err);return}m={x:q.x,y:q.y,how:'From '+A.lab+' '+f2(dA)+' m and '+B.lab+' '+f2(dB)+' m'}}
+  if(ms.length>=2&&S.mHow!=='xy'){const A=mk(sv,$('#mA').value),B=mk(sv,$('#mB').value),dA=+$('#mdA').value,dB=+$('#mdB').value;if(!(dA>0&&dB>0)){toast('Enter both laser distances');return}const q=markerFrom2(A,dA,B,dB,S.mSide);if(q.err){toast(q.err);return}m={x:q.x,y:q.y,how:'From '+A.lab+' '+f2(dA)+' m and '+B.lab+' '+f2(dB)+' m',obs:[{m:A.id,d:dA},{m:B.id,d:dB}]}}
   else{const xv=$('#mX').value,yv=$('#mY').value;if(xv===''||yv===''||!isFinite(+xv)||!isFinite(+yv)){toast('Enter X and Y in metres');return}m={x:r2(+xv),y:r2(+yv),how:ms.length?'Coordinates':'Origin'}}
   sv.ctrl.push({id:'m'+uid(),lab,level:S.lvl,n:'',...m});solveAll(sv);save();drawFloor();drawFPanel();toast(lab+' added at '+f2(m.x)+', '+f2(m.y)+' m')},
  mEdit:b=>markerSheet(b.dataset.id),
@@ -808,34 +810,96 @@ const offset=()=>{const c=getCal();return c.pivot&&c.pivot.o?c.pivot.o:OFF0};
 const scaleK=()=>{const c=getCal();return c.scale&&c.scale.apply&&c.scale.factor>0.9&&c.scale.factor<1.1?c.scale.factor:1};
 const mm=v=>v==null||!isFinite(v)?'–':(v*1000).toFixed(v<.01?1:0)+' mm';
 
+/* ---------- printed coded targets (ArUco MIP 36h12) and live tracking quality ---------- */
+const TG_KEY='roleve-targets';
+const tgCfg=()=>{try{return{size:140,...JSON.parse(localStorage.getItem(TG_KEY)||'{}')}}catch(e){return{size:140}}};
+async function loadAruco(){if(window.AR&&AR.Detector)return true;try{await loadJS('vendor/cv.js');await loadJS('vendor/aruco.js');return true}catch(e){return false}}
+/* camera frame to a small RGBA image: draw the camera texture into a small framebuffer and read it back */
+function camGrabber(gl){const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}',fs='precision mediump float;varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,u);}';
+ const sh=(k,src)=>{const s=gl.createShader(k);gl.shaderSource(s,src);gl.compileShader(s);return s};const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);
+ const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ const fb=gl.createFramebuffer(),tx=gl.createTexture();let W=0,H=0,px=null;
+ return(tex,w,h)=>{const k=Math.min(1,960/Math.max(w,h));const nw=Math.round(w*k),nh=Math.round(h*k);
+  if(nw!==W||nh!==H){W=nw;H=nh;gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);px=new Uint8Array(W*H*4)}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,W,H);gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,buf);const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(pr,'t'),0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,px);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return{px,W,H}}}
+/* rows come back bottom-up; flip as asked, and measure brightness and contrast on the way */
+function toImage(g,flip){const{px,W,H}=g,out=new Uint8ClampedArray(W*H*4);let sum=0,sq=0,n=0;
+ for(let y=0;y<H;y++){const sy=flip?H-1-y:y;out.set(px.subarray(sy*W*4,(sy+1)*W*4),y*W*4)}
+ for(let i=0;i<out.length;i+=64){const l=.299*out[i]+.587*out[i+1]+.114*out[i+2];sum+=l;sq+=l*l;n++}
+ const m=sum/n;return{img:{data:out,width:W,height:H},lum:m,con:Math.sqrt(Math.max(0,sq/n-m*m))}}
+/* marker centre in the world from its 4 image corners: planar homography, then pose (camera intrinsics from the projection matrix) */
+function tgPose(c,W,H,P,V,size){const n=c.map(q=>{const xn=q.x/W*2-1,yn=1-q.y/H*2;return{a:(xn+P[8])/P[0],b:(yn+P[9])/P[5]}});
+ const h=size/2,M=[[-h,h],[h,h],[h,-h],[-h,-h]],A=[],b=[];
+ for(let i=0;i<4;i++){const[x,y]=M[i],{a,b:bb}=n[i];A.push([x,y,1,0,0,0,-a*x,-a*y]);b.push(a);A.push([0,0,0,x,y,1,-bb*x,-bb*y]);b.push(bb)}
+ const s=Geo.solve(A,b);if(!s)return null;const H3=[[s[0],s[1],s[2]],[s[3],s[4],s[5]],[s[6],s[7],1]];
+ const n1=Math.hypot(H3[0][0],H3[1][0],H3[2][0]),n2=Math.hypot(H3[0][1],H3[1][1],H3[2][1]),lam=(n1+n2)/2;if(!lam)return null;
+ let t=[H3[0][2]/lam,H3[1][2]/lam,H3[2][2]/lam];if(t[2]<0)t=t.map(v=>-v);
+ const cam={x:t[0],y:t[1],z:-t[2]};const side=Math.min(...[0,1,2,3].map(i=>Math.hypot(c[i].x-c[(i+1)%4].x,c[i].y-c[(i+1)%4].y)));
+ return{...Geo.xform(V,cam),range:t[2],px:side,skew:Math.abs(n1-n2)/lam}}
+const TGW=40;
+function tgFeed(id,p,now){const T=A.tg[id]=A.tg[id]||{s:[],first:now,seen:now,ep:0,used:false};if(now-T.seen>3000){T.s=[];T.ep++;T.used=false}T.seen=now;T.s.push(p);if(T.s.length>TGW)T.s.shift();
+ const av=Geo.average(T.s);T.av=av;T.ok=T.s.length>=12&&av.sd<.006;return T}
+function tgUse(id,T){if(!T.ok||T.used||!S.sv)return;const lv=S.room?S.room.level:null;const m=lv&&S.sv.ctrl.find(x=>x.level===lv&&+x.code===id);
+ const c={x:T.av.x,y:T.av.y,z:T.av.z,sd:T.av.sd,n:T.av.n,t:performance.now()-A.t0,mode:'target'};
+ if(A.kind==='walls'||A.kind==='st'){
+  if(m){A.ctl.push({m:m.id,c});T.used=true;const r=liveReg();toast('Target '+id+' = marker '+m.lab+' captured (±'+mm(T.av.sd)+')'+(r?'. Fit '+mm(r.max):''));if(navigator.vibrate)navigator.vibrate([30,40,30])}
+  else if(A.refT==null||A.refT===id){if(A.refT==null){A.refT=id;T.used=true;if(!A.ref0){A.ref0=c;toast('Target '+id+' set as the drift check point')}}else{const dx=c.x-A.ref0.x,dz=c.z-A.ref0.z,d=Math.hypot(dx,dz);A.checks.push({t:c.t,dx,dz,d,auto:1});T.used=true;toast('Target '+id+' re-seen: drift '+mm(d))}}}}
+/* quality gate: tracking state, settling, speed, turn rate, jumps, light, texture and aim geometry */
+function quality(){if(!A)return{s:0,lv:'bad',why:'Starting'};const now=performance.now(),Q=A.q||{},W=[],B=[];
+ if(A.track!=='good')B.push(A.track==='init'?'Finding surfaces: move slowly':'Tracking lost: point at a textured area');
+ else{if(now-(A.goodAt||0)<1200)B.push('Settling…');if(A.jumpAt&&now-A.jumpAt<2000)B.push('Tracking jumped');
+  if(Q.v>.5)B.push('Moving too fast');else if(Q.v>.22)W.push('Slow down');if(Q.w>90)B.push('Turning too fast');else if(Q.w>40)W.push('Turn slower');
+  if(Q.lum!=null){if(Q.lum<22)B.push('Too dark');else if(Q.lum<45)W.push('Low light')}
+  if(Q.con!=null){if(Q.con<7)W.push('Blank surface: include an edge or texture')}
+  if(A.mode==='aim'&&A.hitInfo){const h=A.hitInfo;if(h.d>5)B.push('Too far: get within 5 m');else if(h.d>3)W.push('Closer is better');if(h.g<15)B.push('Too shallow: aim more directly');else if(h.g<30)W.push('Shallow angle')}}
+ const s=Math.max(0,100-B.length*60-W.length*15);return{s,lv:B.length?'bad':W.length?'warn':'ok',why:(B[0]||W[0]||'Good to capture'),block:B[0]||null}}
+function qualityUI(){const q=quality(),el=$('#arQ');if(!el)return q;el.className='qbar '+q.lv;el.querySelector('i').style.width=q.s+'%';el.querySelector('span').textContent=q.why;$('[data-ar=add]').classList.toggle('blocked',!!q.block);return q}
+function tgOverlay(dets,W,H,flip){const cv=$('#arTg');if(!cv)return;const w=innerWidth,h=innerHeight;if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h;const x=cv.getContext('2d');x.clearRect(0,0,w,h);
+ for(const d of dets||[]){x.strokeStyle=d.ok?'#5ee28f':'#ffc04d';x.lineWidth=4;x.beginPath();d.corners.forEach((c,i)=>{const X=c.x/W*w,Y=c.y/H*h;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.closePath();x.stroke();
+  const c0=d.corners[0];x.fillStyle=x.strokeStyle;x.font='700 18px Barlow Condensed,sans-serif';x.fillText('T'+d.id+(d.lab?' → '+d.lab:'')+(d.ok?' ✓':''),c0.x/W*w,c0.y/H*h-8)}}
+
 /* ---------- AR (WebXR, Android Chrome) ---------- */
 let A=null;
 async function checkAR(){try{if(!navigator.xr||!window.isSecureContext)return false;return await navigator.xr.isSessionSupported('immersive-ar')}catch(e){return false}}
 /* the live target: the hit point on a surface, or the calibrated reference point of the phone itself */
-const tgt=()=>{if(!A||A.track==='lost')return null;if(A.mode==='aim')return A.hit?{x:A.hit.x,y:A.hit.y,z:A.hit.z}:null;return A.mat?Geo.xform(A.mat,offset()):null};
+const tgt=()=>{if(!A||A.track==='lost')return null;if(A.lockT&&performance.now()<A.lockT.until)return{...A.lockT.p};if(A.mode==='aim')return A.hit?{x:A.hit.x,y:A.hit.y,z:A.hit.z}:null;return A.mat?Geo.xform(A.mat,offset()):null};
 function arMsg(t){$('#arMsg').textContent=t}
 const AR_KIND={walls:'Room walls',st:'Structure',pivot:'Reference point calibration',scale:'Scale check'};
 async function startAR(kind,opt){const ov=$('#ar');opt=opt||{};
- A={kind,opt,pts:[],els:[],pend:null,pins:[],ctl:[],checks:[],ref0:null,poses:[],sc:[],mode:kind==='pivot'?'touch':(opt.mode||(getCal().pivot?S.arMode||'aim':'aim')),hit:null,mat:null,last:null,floorY:null,h:null,cancel:false,n:0,track:'init',lost:0,jumps:0,burst:null,t0:performance.now()};
+ A={kind,opt,pts:[],els:[],pend:null,pins:[],ctl:[],checks:[],ref0:null,poses:[],sc:[],mode:kind==='pivot'?'touch':(opt.mode||(getCal().pivot?S.arMode||'aim':'aim')),hit:null,mat:null,last:null,floorY:null,h:null,cancel:false,n:0,track:'init',lost:0,jumps:0,burst:null,t0:performance.now(),tg:{},q:{v:0,w:0},refT:null,lockT:null};
  ov.hidden=false;ov.dataset.kind=kind;$('#arRead').textContent='Starting AR…';$('#arSess').textContent='';$('#arPick').hidden=true;
  const show=(k,v)=>{const b=$(`[data-ar=${k}]`);if(b)b.hidden=!v};
  show('mode',kind!=='pivot');show('ctl',kind==='walls'||kind==='st');show('chk',kind==='walls'||kind==='st');show('pin',kind==='walls'||kind==='st');show('floor',kind==='walls'||kind==='st');show('ceil',kind==='walls'||kind==='st');
  $('[data-ar=add]').textContent=kind==='st'?'+ '+ST[S.st].p:kind==='pivot'?'Capture':kind==='scale'?'+ Point':'+ Corner';
  arMsg(kind==='pivot'?'Hold the middle of the phone’s bottom edge on the tape cross. Keep still and tap Capture.':kind==='scale'?'Put the reference on baseline end A, keep still and tap + Point.':'Move the phone slowly so it can see the floor and walls.');
- try{const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hit-test','dom-overlay','local-floor'],domOverlay:{root:ov}});A.s=s;
+ try{const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hit-test','dom-overlay','local-floor','camera-access'],domOverlay:{root:ov}});A.s=s;
   const cv=document.createElement('canvas');const gl=cv.getContext('webgl',{xrCompatible:true,alpha:true});
   await s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl)});
   A.ref=await s.requestReferenceSpace('local-floor').catch(()=>s.requestReferenceSpace('local'));
   const vs=await s.requestReferenceSpace('viewer');if(s.requestHitTestSource)A.hs=await s.requestHitTestSource({space:vs}).catch(()=>null);
   if(!A.hs)A.mode='touch';updMode();
-  s.addEventListener('end',endAR);s.addEventListener('select',()=>arAct('add'));
+  try{if(window.XRWebGLBinding){A.bind=new XRWebGLBinding(s,gl);A.grab=camGrabber(gl)}}catch(e){A.bind=null}
+  if(A.bind&&await loadAruco()&&A){try{A.det=new AR.Detector({dictionaryName:'ARUCO_MIP_36h12',maxHammingDistance:4})}catch(e){A.det=null}}
+  if(!A)return;s.addEventListener('end',endAR);s.addEventListener('select',()=>arAct('add'));
   const frame=(t,f)=>{if(!A||!A.s)return;s.requestAnimationFrame(frame);const lay=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,lay.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
    const p=f.getViewerPose(A.ref);
    if(!p||p.emulatedPosition){if(A.track==='good'){A.lost++;A.lostAt=performance.now()}A.track=A.track==='init'?'init':'lost';A.mat=null;A.hit=null}
-   else{const m=p.transform.matrix,pos=p.transform.position;
-    if(A.last&&Math.hypot(pos.x-A.last.x,pos.y-A.last.y,pos.z-A.last.z)>.2){A.jumps++;A.jumpAt=performance.now()}
-    A.last={x:pos.x,y:pos.y,z:pos.z};A.mat=Array.from(m);A.track='good';A.hit=null;
-    if(A.hs){const r=f.getHitTestResults(A.hs);if(r.length){const hp=r[0].getPose(A.ref);if(hp)A.hit=hp.transform.position}}}
+   else{const m=p.transform.matrix,pos=p.transform.position,now=performance.now(),o=p.transform.orientation;
+    if(A.last&&Math.hypot(pos.x-A.last.x,pos.y-A.last.y,pos.z-A.last.z)>.2){A.jumps++;A.jumpAt=now}
+    if(A.track!=='good')A.goodAt=now;
+    if(A.last&&A.lt){const dt=Math.max(.005,(now-A.lt)/1000),v=Math.hypot(pos.x-A.last.x,pos.y-A.last.y,pos.z-A.last.z)/dt;let w=0;if(o&&A.lo){const d=Math.min(1,Math.abs(o.x*A.lo.x+o.y*A.lo.y+o.z*A.lo.z+o.w*A.lo.w));w=2*Math.acos(d)*180/Math.PI/dt}A.q.v=A.q.v*.85+v*.15;A.q.w=A.q.w*.85+w*.15}
+    A.last={x:pos.x,y:pos.y,z:pos.z};A.lt=now;A.lo=o?{x:o.x,y:o.y,z:o.z,w:o.w}:null;A.mat=Array.from(m);A.track='good';A.hit=null;A.hitInfo=null;
+    if(A.hs){const r=f.getHitTestResults(A.hs);if(r.length){const hp=r[0].getPose(A.ref);if(hp){A.hit=hp.transform.position;const hm=hp.transform.matrix,dx=A.hit.x-pos.x,dy=A.hit.y-pos.y,dz=A.hit.z-pos.z,dd=Math.hypot(dx,dy,dz)||1;
+     A.hitInfo={d:dd,g:hm?Math.asin(Math.min(1,Math.abs((dx*hm[4]+dy*hm[5]+dz*hm[6])/dd)))*180/Math.PI:90}}}}
+    const v0=p.views&&p.views[0];if(A.det&&A.grab&&v0&&v0.camera&&A.n%5===0)try{const cam=v0.camera,tex=A.bind.getCameraImage(cam);if(tex){const g=A.grab(tex,cam.width,cam.height);let dets=[],im=null;
+     for(const fl of A.flip==null?[true,false]:[A.flip]){im=toImage(g,fl);dets=A.det.detect(im.img);if(dets.length){A.flipN=(A.flipLast===fl?(A.flipN||0)+1:1);A.flipLast=fl;if(A.flipN>=3)A.flip=fl;break}}
+     A.q.lum=im.lum;A.q.con=im.con;const sz=tgCfg().size/1000,shown=[];A.lockT=A.lockT&&now<A.lockT.until?A.lockT:null;
+     for(const d of dets){const ps=tgPose(d.corners,g.W,g.H,v0.projectionMatrix,v0.transform.matrix,sz);if(!ps||ps.px<28||ps.range>4.5)continue;const T=tgFeed(d.id,ps,now);tgUse(d.id,T);
+      const lv=S.room&&S.sv.ctrl.find(x=>x.level===S.room.level&&+x.code===d.id);shown.push({id:d.id,corners:d.corners,ok:T.ok,lab:lv&&lv.lab});
+      const cx=d.corners.reduce((a,c)=>a+c.x,0)/4,cy=d.corners.reduce((a,c)=>a+c.y,0)/4;if(T.ok&&Math.hypot(cx-g.W/2,cy-g.H/2)<g.W*.14)A.lockT={id:d.id,p:{x:T.av.x,y:T.av.y,z:T.av.z},until:now+500}}
+     tgOverlay(shown,g.W,g.H)}}catch(e){A.det=null}}
    if(A.burst){const b=A.burst,q=tgt();if(A.track!=='good'){b.fail='Tracking was lost while capturing. Hold still and try again.'}else if(q){b.s.push(q);if(A.mat)b.m.push(A.mat)}
     if(b.fail||performance.now()-b.t>=b.ms){A.burst=null;b.done(b)}}
    if((A.n++)%4===0)updAR()};
@@ -843,7 +907,7 @@ async function startAR(kind,opt){const ov=$('#ar');opt=opt||{};
  catch(e){ov.hidden=true;A=null;toast('Could not start AR on this phone. Use laser or tape entry instead.')}}
 
 /* capture by averaging ~0.6 s of readings while the phone is held still */
-function capture(){return new Promise(res=>{if(!A)return res(null);if(A.burst)return res(null);
+function capture(){return new Promise(res=>{if(!A)return res(null);if(A.burst)return res(null);const qq=quality();if(qq.block){toast('Not captured: '+qq.block);return res(null)}
  $('#arCross').classList.add('busy');
  A.burst={t:performance.now(),ms:600,s:[],m:[],done:b=>{$('#arCross').classList.remove('busy');
   if(b.fail){toast(b.fail);return res(null)}if(b.s.length<5){toast('Not enough readings. Hold still on the point and try again.');return res(null)}
@@ -854,7 +918,7 @@ function capture(){return new Promise(res=>{if(!A)return res(null);if(A.burst)re
 
 const hz=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function trackPill(){const el=$('#arTrack');if(!el||!A)return;const t=A.track==='good'?(A.jumpAt&&performance.now()-A.jumpAt<4000?['warn','Tracking jumped']:A.lostAt&&performance.now()-A.lostAt<3000?['warn','Tracking recovered']:['ok','Tracking good']):A.track==='init'?['warn','Finding surfaces…']:['bad','Tracking lost'];el.className='pill '+t[0];el.textContent=t[1]}
-function updAR(){if(!A)return;trackPill();const t=tgt();$('#arCross').classList.toggle('ok',!!t);
+function updAR(){if(!A)return;trackPill();qualityUI();const lk=$('#arLock');lk.hidden=!(A.lockT&&performance.now()<A.lockT.until);if(A.lockT)lk.textContent='Locked on target T'+A.lockT.id;const t=tgt();$('#arCross').classList.toggle('ok',!!t);
  if(A.kind==='pivot')return updPivot(t);if(A.kind==='scale')return updScale(t);if(A.kind==='st')return updARst(t);
  const n=A.pts.length;let read=n+' corner'+(n===1?'':'s');
  if(t&&n){const l=A.pts[n-1];read+=' · '+hz(t,l).toFixed(3)+' m';if(n>=3&&hz(t,A.pts[0])<.3)read+=' · near start'}
@@ -920,12 +984,13 @@ function processAR(a){const k=scaleK(),t0=a.ref0?a.ref0.t:0,useDrift=a.checks.le
  const gr=Geo.grade(q);
  return{pts,els,pins,ctl,reg,T,k,q,grade:gr,usedTouch,n:all.length,drift,spread}}
 
-function endAR(){const ov=$('#ar');ov.hidden=true;$('#arPick').hidden=true;const a=A;A=null;if(!a||a.cancel)return;
+function endAR(){const ov=$('#ar');ov.hidden=true;$('#arPick').hidden=true;tgOverlay([],1,1);const a=A;A=null;if(!a||a.cancel)return;
  if(a.kind==='pivot')return finishPivot(a);if(a.kind==='scale')return finishScale(a);
  const P=processAR(a);if(!P.n&&!P.pins.length){toast('AR closed with nothing captured');return}
  const g=P.grade,c=getCal();
  const rows=[['Points captured',String(P.n)+(a.pins.length?' + '+a.pins.length+' pins':'')],['Capture steadiness','worst '+mm(P.spread)],
   ['Control fit',P.reg?P.reg.n+' observations, RMS '+mm(P.reg.rms)+', worst '+mm(P.reg.max):a.ctl.length?'1 marker: room anchored, set its rotation on the floor plan':'None. Room is in its own local coordinates'],
+  ['Printed targets',Object.keys(a.tg||{}).length?Object.keys(a.tg).map(k=>'T'+k).join(', ')+' recognised':'None seen'],
   ['Drift check',a.checks.length?a.checks.length+' check'+(a.checks.length>1?'s':'')+', largest '+mm(P.drift)+', spread back over the session':'Not checked'],
   ['Scale',P.k!==1?'Corrected by '+((P.k-1)*100).toFixed(2)+'% from the baseline check':c.scale?'Checked, no correction needed':'Not checked'],
   ['Reference point',P.usedTouch?(c.pivot?'Phone edge, calibrated to '+mm(c.pivot.rms):'Phone edge, not calibrated'):'Aimed at surfaces']];
@@ -990,8 +1055,9 @@ function vCalib(){const st=calState(),c=st.c;const badge=(s)=>({good:'<span clas
  <div class=chips style="margin:10px 0">${[['aim','Aim at floor'],['touch','Phone edge']].map(([k,l])=>`<button class=chip aria-pressed="${(S.calMode||'aim')===k}" data-act=calMode data-v=${k}>${l}</button>`).join('')}</div>
  ${c.scale?`<p class="small mut">Last: ${new Date(c.scale.at).toLocaleDateString()} · ${c.scale.pct>=0?'+':''}${c.scale.pct.toFixed(2)}% on ${c.scale.ref.toFixed(3)} m, ±${mm(c.scale.sd)}${c.scale.apply?' · correction on':''}.</p>`:''}
  <button class="btn go" data-act=calScale ${dis}>Run scale check</button></div>
+ <div class=box><div class=row style="justify-content:space-between"><h3 style="margin:0">Printed targets</h3><span class="tag ok">Optional</span></div><p class="small">Print coded targets and tape them at your control points. The phone recognises each one by itself during AR, with no aiming or tapping, and uses it as a control fix or a drift check.</p><button class=btn data-act=targets>Print targets</button></div>
  <div class=box><h3 style="margin-top:0">3. On site, every session</h3>
- <ul class=small><li><b>Control:</b> before capturing, tap <b>Control</b> on two or more markers fixed with the laser. The room is fitted to them and the residuals are reported.</li><li><b>Check:</b> tap <b>Check</b> on a tape cross at the start, every few minutes and at the end. Any drift is measured and spread back over the session.</li><li><b>Hold still:</b> every point is the average of about 0.6 s of readings. If the phone moves more than 8 mm the point is refused.</li><li>Each session is graded A (within 1 cm), B (within 3 cm) or C, and the grade goes in the report.</li></ul></div>
+ <ul class=small><li><b>Control:</b> before capturing, tap <b>Control</b> on two or more markers fixed with the laser. The room is fitted to them and the residuals are reported.</li><li><b>Check:</b> tap <b>Check</b> on a tape cross at the start, every few minutes and at the end. Any drift is measured and spread back over the session.</li><li><b>Quality meter:</b> the bar at the top turns red and capture is refused while tracking is settling, lost or jumped, the phone moves or turns too fast, it is too dark, or you aim too far or too flat.</li><li><b>Hold still:</b> every point is the average of about 0.6 s of readings. If the phone moves more than 8 mm the point is refused.</li><li>Each session is graded A (within 1 cm), B (within 3 cm) or C, and the grade goes in the report.</li></ul></div>
  ${c.hist&&c.hist.length?`<h3>History</h3><table class=kv><tbody>${c.hist.slice(-8).reverse().map(h=>`<tr><th>${new Date(h.at).toLocaleDateString()}</th><td>${h.k==='pivot'?'Reference point · RMS '+mm(h.rms):'Scale '+(h.pct>=0?'+':'')+h.pct.toFixed(2)+'% · ±'+mm(h.sd)}</td></tr>`).join('')}</tbody></table>
  <div class=row style="margin-top:12px"><button class="btn warn" data-act=calReset>Clear calibration</button></div>`:''}
  </main>`}
@@ -1062,6 +1128,55 @@ Object.assign(ACT,{
  v3obj:()=>{if(!V3)return;offer(slug(S.sv.name)+'-3d.obj',objExport())}});
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.v3;if(!k)return;S.v3[k]=e.target.type==='checkbox'?(e.target.checked?1:0):+e.target.value;if(V3){build3D()}});
 
+/* ---------- network adjustment of control markers, checks and room ties ---------- */
+const SIG={laser:.003,fix:.0005,tieA:.005,tieB:.015,tieC:.03,tie:.01};
+function markerObs(sv,m){/* laser distances that set a marker: stored, or read from older surveys' text */
+ if(Array.isArray(m.obs))return m.obs;const t=String(m.how||'').match(/^From (\S+) ([\d.]+) m and (\S+) ([\d.]+) m$/);if(!t)return[];
+ const byLab=l=>sv.ctrl.find(x=>x.lab===l&&x.level===m.level);const A=byLab(t[1]),B=byLab(t[3]);return[A&&{m:A.id,d:+t[2]},B&&{m:B.id,d:+t[4]}].filter(Boolean)}
+function roomSig(sv,r){const q=(sv.qa||[]).filter(x=>x.room===r.id).pop();return q?SIG['tie'+q.grade]||SIG.tie:SIG.tie}
+function netBuild(sv,lv){const ms=sv.ctrl.filter(m=>m.level===lv);const obs=[],lab=id=>(mk(sv,id)||{}).lab||'?';
+ for(const m of ms){if(/^(Origin|Coordinates)$/.test(m.how||''))obs.push({t:'xy',a:m.id,x:m.x,y:m.y,s:SIG.fix,txt:m.lab+' fixed at '+f2(m.x)+', '+f2(m.y)});
+  for(const o of markerObs(sv,m))if(mk(sv,o.m))obs.push({t:'dist',a:o.m,b:m.id,d:o.d,s:SIG.laser,txt:'Laser '+lab(o.m)+'–'+m.lab+' '+f2(o.d)+' m'})}
+ for(const c of sv.checks||[])if(mk(sv,c.a)&&mk(sv,c.b)&&mk(sv,c.a).level===lv)obs.push({t:'dist',a:c.a,b:c.b,d:c.d,s:SIG.laser,txt:'Check '+lab(c.a)+'–'+lab(c.b)+' '+f2(c.d)+' m'});
+ const rooms=sv.rooms.filter(r=>(r.level||'Ground floor')===lv&&new Set((r.ties||[]).filter(t=>mk(sv,t.m)&&mk(sv,t.m).level===lv).map(t=>t.m)).size>=2);
+ for(const r of rooms)for(const t of r.ties)if(mk(sv,t.m))obs.push({t:'tie',room:r.id,a:t.m,lx:t.x,ly:t.y,s:roomSig(sv,r),txt:r.name+' at '+lab(t.m)});
+ const fixed=obs.filter(o=>o.t==='xy');if(ms.length&&!fixed.length)obs.push({t:'xy',a:ms[0].id,x:ms[0].x,y:ms[0].y,s:SIG.fix,txt:ms[0].lab+' held as origin'});
+ if(ms.length>=2&&new Set(obs.filter(o=>o.t==='xy').map(o=>o.a)).size<2){const a=ms[0],b=ms.find(x=>x.id!==a.id&&dist(x,a)>.1)||ms[1];obs.push({t:'brg',a:a.id,b:b.id,v:Math.atan2(b.y-a.y,b.x-a.x),s:1e-5,txt:'Direction '+a.lab+'→'+b.lab+' held'})}
+ const pts=ms.map(m=>({id:m.id,x:m.x,y:m.y}));const rp=rooms.map(r=>{const f=fitRoom(r,sv)||{pos:r.pos||{x:0,y:0,rot:0}};return{id:r.id,...f.pos}});
+ return{pts,rooms:rp,obs,ms,rs:rooms}}
+function runAdjust(){const sv=S.sv,N=netBuild(sv,S.lvl);if(N.ms.length<2){toast('Add at least two markers on this level first');return}
+ const red=N.obs.filter(o=>o.t!=='xy'&&o.t!=='brg').length;if(!red){toast('Nothing to adjust yet: add laser distances, check distances or room ties');return}
+ const r=Geo.adjust(N.pts,N.rooms,N.obs);if(r.err){toast(r.err);return}S.adj={lvl:S.lvl,r,N,at:Date.now()};S.ftab='adjust';drawFloor();drawFPanel()}
+function adjPanel(){const A=S.adj,sv=S.sv;if(!A||A.lvl!==S.lvl)return `<p class="small">Adjusts every laser distance, check distance and room tie on ${esc(S.lvl)} together, the way a total station network is adjusted. You get each marker’s precision as an error ellipse and the app points out a measurement that does not fit.</p><button class="btn go" data-act=adjRun>Adjust network</button>`;
+ const r=A.r,lab=id=>(mk(sv,id)||{}).lab||'?',ok=!r.blunder&&(r.s0==null||r.s0<=2),cm=v=>(v*1000).toFixed(1);
+ const flagged=r.res.filter(x=>Math.abs(x.w)>3.29).sort((a,b)=>Math.abs(b.w)-Math.abs(a.w));
+ let h=`<div class="box status ${ok?'ok':'warn'}"><b>${ok?'The network fits together.':flagged.length?'A measurement does not fit.':'The network fits less well than expected.'}</b><p class="small" style="margin:4px 0 0">${r.nObs} measurements, ${r.dof} redundant. Fit factor ${r.s0!=null?r.s0.toFixed(2):'–'} (1.0 means as good as the laser and tie precision assumed${r.s0!=null&&r.s0<1?'; better here':''}).${flagged.length?' Re-measure the first one listed below; if it is right, check the others.':''}</p></div>`;
+ if(flagged.length)h+=`<ul class=list>${flagged.slice(0,4).map(x=>`<li><span class=num style="background:var(--r3)">!</span><div><b>${esc(x.o.txt)}</b><div class="small mut">off by ${cm(Math.abs(x.v))} mm · test value ${Math.abs(x.w).toFixed(1)} (limit 3.3)</div></div></li>`).join('')}</ul>`;
+ h+=`<h3>Markers (95% ellipse)</h3><table class=kv><tbody>${r.pts.map(p=>{const m=mk(sv,p.id),d=dist(m,p);return `<tr><th>${esc(lab(p.id))}</th><td>${f2(p.x)}, ${f2(p.y)} m · ±${cm(p.ea)} × ${cm(p.eb)} mm${d>.0005?` · moves ${cm(d)} mm`:''}</td></tr>`}).join('')}</tbody></table>`;
+ if(r.rooms.length)h+=`<h3>Rooms</h3><table class=kv><tbody>${r.rooms.map(q=>{const rm=sv.rooms.find(x=>x.id===q.id);return `<tr><th>${esc(rm?rm.name:'')}</th><td>${f2(q.x)}, ${f2(q.y)} m · ${q.rot.toFixed(2)}°</td></tr>`}).join('')}</tbody></table>`;
+ h+=`<details style="margin-top:10px"><summary class=small>All measurements and residuals</summary><table class=kv><tbody>${r.res.map(x=>`<tr><th>${esc(x.o.txt)}${x.o.t==='tie'?(x.k?' (Y)':' (X)'):x.o.t==='xy'?(x.k?' (Y)':' (X)'):''}</th><td>${x.o.t==='brg'?'held':cm(x.v)+' mm · '+Math.abs(x.w).toFixed(1)}</td></tr>`).join('')}</tbody></table></details>
+ <div class=row style="margin-top:12px"><button class="btn go" data-act=adjApply>Apply adjusted positions</button><button class=btn data-act=adjRun>Recalculate</button><button class="btn ghost" data-act=adjClear>Close</button></div>`;
+ return h}
+function adjSVG(){const A=S.adj;if(!A||A.lvl!==S.lvl||!S.fT)return'';const T=S.fT,X=x=>x*T.s+T.ox,Y=y=>y*T.s+T.oy,maxE=Math.max(...A.r.pts.map(p=>p.ea),1e-4),k=Math.min(500,Math.max(10,Math.round(28/T.s/maxE/10)*10));
+ let g=A.r.pts.map(p=>`<ellipse cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" rx="${Math.max(1.5,p.ea*k*T.s).toFixed(1)}" ry="${Math.max(1.5,p.eb*k*T.s).toFixed(1)}" transform="rotate(${p.et.toFixed(1)} ${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)})" style="fill:rgba(31,79,209,.12);stroke:#1f4fd1;stroke-width:1.5"/>`).join('');
+ const fl=A.r.res.filter(x=>Math.abs(x.w)>3.29&&x.o.t==='dist');for(const x of fl){const a=mk(S.sv,x.o.a),b=mk(S.sv,x.o.b);if(a&&b)g+=`<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" style="stroke:#d93025;stroke-width:3;stroke-dasharray:8 5"/>`}
+ g+=`<text x="12" y="${(T.oy>0?0:0)+ ( $('#fBox').clientHeight-40)}" style="fill:#1f4fd1;font:600 13px Barlow,sans-serif">Error ellipses ×${k}</text>`;return g}
+Object.assign(ACT,{adjRun:runAdjust,adjClear:()=>{S.adj=null;S.ftab='markers';drawFloor();drawFPanel()},
+ adjApply:()=>{const A=S.adj,sv=S.sv;if(!A)return;for(const p of A.r.pts){const m=mk(sv,p.id);if(m){m.x=+p.x.toFixed(4);m.y=+p.y.toFixed(4);m.sx=+p.ea.toFixed(4)}}
+  solveAll(sv);sv.adj=sv.adj||{};sv.adj[A.lvl]={at:new Date().toISOString(),n:A.r.nObs,dof:A.r.dof,s0:A.r.s0,worstE:Math.max(...A.r.pts.map(p=>p.ea)),flag:A.r.res.filter(x=>Math.abs(x.w)>3.29).map(x=>x.o.txt)};
+  save(true);S.adj=null;drawFloor();drawFPanel();toast('Adjusted positions applied. Rooms tied to the markers moved with them.')}});
+
+/* ---------- printable targets ---------- */
+function vTargets(){const c=tgCfg(),from=S.tgFrom||1,to=S.tgTo||8;let pages='';
+ try{const D=new AR.Dictionary('ARUCO_MIP_36h12');for(let id=from;id<=to;id++){const W=c.size*10/8,svg=D.generateSVG(id).replace('<svg ',`<svg width="${W}mm" height="${W}mm" `),t=`left:50%;width:.6mm;height:8mm;margin-left:-.3mm`,u=`top:50%;height:.6mm;width:8mm;margin-top:-.3mm`;
+  pages+=`<div class=tpage><b>ROLEVE target T${id}</b><div class=tm>${svg}<i class=tk style="${t};top:2mm"></i><i class=tk style="${t};bottom:2mm"></i><i class=tk style="${u};left:2mm"></i><i class=tk style="${u};right:2mm"></i></div><div class=sb></div><small>Black square ${c.size} mm. Check: the bar is exactly 100 mm. Print at 100% (no “fit to page”). The ticks point to the target centre; mark it on the floor or wall and fix it with the laser like any marker.</small></div>`}}catch(e){pages='<p>Could not build targets. Open the app once with signal.</p>'}
+ return `<header class=bar><button class=ib data-act=tgBack aria-label=Back>‹</button><div class=grow><h1>Printed targets</h1><div class=sub>Coded targets the phone recognises</div></div><button class="btn go" data-act=tgPrint>Print</button></header>
+ <main class=band><div class=box><p class=small>Tape a target flat on the floor or a wall at each control point, or near where you work as a drift check. In AR the phone recognises it by itself, averages its centre over about a second, and records it. Give a marker its target number in Floor plan → Markers.</p>
+ <div class=grid3><label class=f>Black square mm<select id=tgSize>${[100,120,140,160].map(v=>`<option${v===c.size?' selected':''}>${v}</option>`).join('')}</select></label><label class=f>From T<input type=number id=tgFrom min=0 max=249 value=${from}></label><label class=f>To T<input type=number id=tgTo min=0 max=249 value=${to}></label></div>
+ <p class="small mut" style="margin-top:8px">If your printer scales the page, measure the printed black square and enter that size here, or positions will be off. 140 mm fits on A4 and reads well up to about 2 m away; 160 mm needs a printer that prints almost to the paper edge.</p><button class=btn data-act=tgApply>Update</button></div>
+ <div class=tsheet id=tprint>${pages}</div></main>`}
+Object.assign(ACT,{targets:async()=>{await loadAruco();S.prevTg=S.view;S.view='targets';render()},tgBack:()=>{S.view=S.prevTg&&S.prevTg!=='targets'?S.prevTg:'calib';render()},tgPrint:()=>window.print(),
+ tgApply:()=>{const c=tgCfg();c.size=+$('#tgSize').value||140;try{localStorage.setItem(TG_KEY,JSON.stringify(c))}catch(e){}S.tgFrom=Math.max(0,Math.min(249,+$('#tgFrom').value||0));S.tgTo=Math.max(S.tgFrom,Math.min(249,+$('#tgTo').value||S.tgFrom));if(S.tgTo-S.tgFrom>40)S.tgTo=S.tgFrom+40;render()}});
 /* ---------- sample ---------- */
 function sampleSurvey(){const P=(x,y,k,r,el,t,n)=>({id:'p'+uid(),x,y,k,r,el,t,n,ph:[],at:new Date().toISOString()});
  return{id:uid(),name:'Sample flat survey',addr:'Sample address, 2nd floor',kind:'Condition',client:'Sample client',date:today(),updated:Date.now(),rooms:[
@@ -1080,7 +1195,7 @@ function sampleSurvey(){const P=(x,y,k,r,el,t,n)=>({id:'p'+uid(),x,y,k,r,el,t,n,
    L('shear',{x:0,y:.3},{x:0,y:5.7},25,0,'Stair core wall');L('wall',{x:5,y:.3},{x:5,y:5.7},20,0,'Brick infill, not structural');
    const o=mkEl(r,'open',{x:8.6,y:4.6},null,{b:120,h:200,rot:0});o.n='Stair opening';r.els.push(o);return r})()]}}
 
-function sampleCtrl(sv){const[lv,kt,bt]=sv.rooms;const M=(lab,x,y,how)=>{const m={id:'m'+uid(),lab,level:'2nd floor',x,y,how,n:''};sv.ctrl.push(m);return m.id};
+function sampleCtrl(sv){const[lv,kt,bt]=sv.rooms;const M=(lab,x,y,how)=>{const m={id:'m'+uid(),lab,level:'2nd floor',x,y,how,n:'',code:+lab.slice(1)||null};sv.ctrl.push(m);return m.id};
  const m1=M('M1',0,0,'Origin'),m2=M('M2',8.45,0,'Coordinates'),m3=M('M3',5.2,4.1,'From M1 6.62 m and M2 5.13 m'),m4=M('M4',5.35,2.6,'From M1 5.93 m and M2 4.07 m'),m5=M('M5',7.55,4.55,'From M3 2.39 m and M2 4.64 m');
  lv.zone='North side';kt.zone='North side';bt.zone='South side';
  lv.ties=[{id:'t'+uid(),m:m1,x:0,y:0},{id:'t'+uid(),m:m3,x:5.21,y:4.1}];kt.ties=[{id:'t'+uid(),m:m2,x:3.1,y:0},{id:'t'+uid(),m:m4,x:.01,y:2.6}];bt.ties=[{id:'t'+uid(),m:m4,x:0,y:-.15},{id:'t'+uid(),m:m5,x:2.2,y:1.81}];

@@ -252,3 +252,20 @@ ol.small,ul.small{padding-inline-start:20px;margin:0 0 12px}ol.small li,ul.small
 .v3 .msg3{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
 .v3 .info3{position:absolute;left:10px;top:10px;font:600 14px var(--head);background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:2px 8px}
 .v3 .msg3[hidden]{display:none}.vbar .tb{background:color-mix(in srgb,var(--bg) 85%,transparent)}
+/* v5.2 quality meter, targets */
+#ar .qbar{position:relative;margin-top:6px;height:26px;max-width:300px;border-radius:13px;background:rgba(0,0,0,.5);overflow:hidden}
+#ar .qbar i{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .2s;background:#5ee28f}
+#ar .qbar.warn i{background:#ffc04d}#ar .qbar.bad i{background:#ff6b5e}
+#ar .qbar span{position:relative;display:block;padding:0 10px;font:600 13px/26px Barlow,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
+#ar .add.blocked{background:#5c6168;border-color:#9aa0a6}
+#ar .tgc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ar .lock{position:absolute;left:50%;top:calc(50% + 44px);transform:translateX(-50%);background:#1f9d55;color:#fff;border-radius:12px;padding:4px 10px;font:700 14px Barlow,sans-serif}
+.tsheet{display:grid;gap:18px;justify-items:center}
+.tpage,.tpage *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.tpage{border:1px dashed var(--rule);border-radius:8px;padding:10mm;background:#fff;color:#111;display:grid;justify-items:center;gap:12mm;break-after:page;page-break-after:always}
+.tpage .tm{position:relative}.tpage .tm svg{display:block}
+.tpage .tk{position:absolute;background:#111}
+.tpage b{font:700 22pt Barlow Condensed,sans-serif}.tpage small{font:10pt Barlow,sans-serif;color:#333;text-align:center;max-width:150mm}
+.tpage .sb{height:3mm;width:100mm;background:repeating-linear-gradient(90deg,#111 0 10mm,#fff 10mm 20mm);border:.3mm solid #111}
+@media print{body *{visibility:hidden}#tprint,#tprint *{visibility:visible}#tprint{position:absolute;left:0;top:0;width:100%}.tpage{border:0;padding:0;margin:0 auto}@page{size:A4;margin:8mm}}
+@media screen{.tsheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}.tsheet .tpage{padding:10px;gap:6px}.tsheet .tm,.tsheet .tm svg{width:100%;height:auto}.tsheet .tk,.tsheet .sb,.tsheet small{display:none}.tsheet b{font-size:16px}}

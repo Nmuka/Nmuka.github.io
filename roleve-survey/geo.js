@@ -111,6 +111,57 @@
     return { g: 'C', t: 'Over 3 cm. Re-check with a laser meter before relying on it.' };
   }
 
-  const Geo = { solve, xform, average, pivot, helmert, apply2, scaleCheck, driftAt, grade, mean, rms, sd };
+
+  /* Least-squares adjustment of a 2D survey network.
+     pts: [{id, x, y}] approximate coordinates (unknowns).
+     rooms: [{id, x, y, rot}] rigid plans with unknown position and rotation (degrees).
+     obs: {t:'dist', a, b, d, s} | {t:'xy', a, x, y, s} | {t:'brg', a, b, v (rad), s} | {t:'tie', room, a, lx, ly, s}
+     Returns adjusted values, standard deviations, 95% error ellipses, residuals and standardised residuals (w-test). */
+  function adjust(pts, rooms, obs, opt) {
+    opt = opt || {}; const P = pts.map(p => ({ ...p })), Rm = rooms.map(r => ({ ...r, th: (r.rot || 0) * Math.PI / 180 }));
+    const pi = new Map(P.map((p, i) => [p.id, i])), ri = new Map(Rm.map((r, i) => [r.id, i]));
+    const nU = 2 * P.length + 3 * Rm.length, col = { p: i => 2 * i, r: i => 2 * P.length + 3 * i };
+    const O = obs.filter(o => (o.a == null || pi.has(o.a)) && (o.b == null || pi.has(o.b)) && (o.room == null || ri.has(o.room)));
+    let rows = [];
+    const lin = () => O.map(o => {
+      const a = [], add = (c, v) => a.push([c, v]);
+      if (o.t === 'dist') { const A = P[pi.get(o.a)], B = P[pi.get(o.b)], dx = B.x - A.x, dy = B.y - A.y, L = hyp(dx, dy) || 1e-9;
+        add(col.p(pi.get(o.a)), -dx / L); add(col.p(pi.get(o.a)) + 1, -dy / L); add(col.p(pi.get(o.b)), dx / L); add(col.p(pi.get(o.b)) + 1, dy / L); return [{ a, l: o.d - L, s: o.s }]; }
+      if (o.t === 'xy') { const A = P[pi.get(o.a)]; return [{ a: [[col.p(pi.get(o.a)), 1]], l: o.x - A.x, s: o.s }, { a: [[col.p(pi.get(o.a)) + 1, 1]], l: o.y - A.y, s: o.s }]; }
+      if (o.t === 'brg') { const A = P[pi.get(o.a)], B = P[pi.get(o.b)], dx = B.x - A.x, dy = B.y - A.y, q = dx * dx + dy * dy || 1e-9; let d = o.v - Math.atan2(dy, dx); d = Math.atan2(Math.sin(d), Math.cos(d));
+        return [{ a: [[col.p(pi.get(o.a)), dy / q], [col.p(pi.get(o.a)) + 1, -dx / q], [col.p(pi.get(o.b)), -dy / q], [col.p(pi.get(o.b)) + 1, dx / q]], l: d, s: o.s }]; }
+      if (o.t === 'tie') { const r = Rm[ri.get(o.room)], A = P[pi.get(o.a)], c = Math.cos(r.th), s = Math.sin(r.th), fx = r.x + c * o.lx - s * o.ly, fy = r.y + s * o.lx + c * o.ly, k = col.r(ri.get(o.room)), j = col.p(pi.get(o.a));
+        /* observation equation: room point - marker = 0 */
+        return [{ a: [[k, 1], [k + 2, -s * o.lx - c * o.ly], [j, -1]], l: -(fx - A.x), s: o.s }, { a: [[k + 1, 1], [k + 2, c * o.lx - s * o.ly], [j + 1, -1]], l: -(fy - A.y), s: o.s }]; }
+      return [];
+    });
+    let N, Qxx, it = 0, maxd = 1;
+    for (; it < 12 && maxd > 1e-7; it++) {
+      rows = lin(); N = Array.from({ length: nU }, () => new Float64Array(nU)); const u = new Float64Array(nU);
+      for (const g of rows) for (const r of g) { const w = 1 / (r.s * r.s); for (const [i, vi] of r.a) { u[i] += vi * w * r.l; for (const [j, vj] of r.a) N[i][j] += vi * w * vj; } }
+      for (let i = 0; i < nU; i++) if (N[i][i] === 0) N[i][i] = 1e-12; /* unobserved unknown */
+      const x = solve(N.map(r => Array.from(r)), Array.from(u)); if (!x) return { err: 'The network cannot be solved: add a fixed point and a second fixed point or bearing.' };
+      maxd = 0; P.forEach((p, i) => { p.x += x[2 * i]; p.y += x[2 * i + 1]; maxd = Math.max(maxd, Math.abs(x[2 * i]), Math.abs(x[2 * i + 1])); });
+      Rm.forEach((r, i) => { const k = 2 * P.length + 3 * i; r.x += x[k]; r.y += x[k + 1]; r.th += x[k + 2]; maxd = Math.max(maxd, Math.abs(x[k]), Math.abs(x[k + 1])); });
+    }
+    rows = lin();
+    /* inverse of N for precision */
+    Qxx = N.map((_, i) => { const e = Array(nU).fill(0); e[i] = 1; return solve(N.map(r => Array.from(r)), e); });
+    if (Qxx.some(c => !c)) return { err: 'The network is not stable enough to estimate precision.' };
+    const qxx = (i, j) => Qxx[j][i];
+    let vpv = 0, nObs = 0; const res = [];
+    rows.forEach((g, oi) => g.forEach((r, k) => { const v = -r.l; /* residual after convergence */ let aqa = 0; for (const [i, vi] of r.a) for (const [j, vj] of r.a) aqa += vi * qxx(i, j) * vj;
+      const qvv = Math.max(r.s * r.s - aqa, 1e-16), red = qvv / (r.s * r.s), w = red < 0.05 ? 0 : v / Math.sqrt(qvv); /* barely redundant: cannot be tested */ vpv += v * v / (r.s * r.s); nObs++; res.push({ o: O[oi], k, v, w, red, unc: red < 0.05 }); }));
+    const dof = nObs - nU + rows.filter(g => !g.length).length; const s0 = dof > 0 ? Math.sqrt(vpv / dof) : null;
+    const k95 = 2.4477, sc = s0 && s0 > 1 ? s0 : 1;
+    const outP = P.map((p, i) => { const a = qxx(2 * i, 2 * i) * sc * sc, b = qxx(2 * i + 1, 2 * i + 1) * sc * sc, c = qxx(2 * i, 2 * i + 1) * sc * sc;
+      const tr = (a + b) / 2, dt = Math.sqrt(Math.max(0, (a - b) * (a - b) / 4 + c * c)), l1 = tr + dt, l2 = Math.max(0, tr - dt);
+      return { id: p.id, x: p.x, y: p.y, sx: Math.sqrt(Math.max(0, a)), sy: Math.sqrt(Math.max(0, b)), ea: k95 * Math.sqrt(l1), eb: k95 * Math.sqrt(l2), et: 0.5 * Math.atan2(2 * c, a - b) * 180 / Math.PI }; });
+    const outR = Rm.map(r => ({ id: r.id, x: r.x, y: r.y, rot: r.th * 180 / Math.PI }));
+    const worst = res.reduce((m, r) => Math.abs(r.w) > Math.abs(m ? m.w : 0) ? r : m, null);
+    return { pts: outP, rooms: outR, res, s0, dof, nObs, nU, it, worst, blunder: worst && Math.abs(worst.w) > (opt.crit || 3.29) ? worst : null };
+  }
+
+  const Geo = { adjust, solve, xform, average, pivot, helmert, apply2, scaleCheck, driftAt, grade, mean, rms, sd };
   if (typeof module !== 'undefined' && module.exports) module.exports = Geo; else root.Geo = Geo;
 })(typeof window !== 'undefined' ? window : globalThis);
