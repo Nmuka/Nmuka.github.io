@@ -49,7 +49,7 @@ async function offer(name,data){
 }
 
 /* ---------- app shell ---------- */
-const APPV='5.2';
+const APPV='5.2.1';
 let INST=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();INST=e;if(S.view==='home')render()});
 window.addEventListener('appinstalled',()=>{INST=null;toast('Installed. Open ROLEVE from your home screen.')});
 const calNote=()=>{const st=calState();return st.ready?`<p style="margin-top:6px"><span class="tag ok">Calibrated</span> <button class=lnk data-act=calib>Check calibration</button></p>`:`<p style="margin-top:6px"><span class="tag warn">${st.c.pivot||st.c.scale?'Calibration incomplete or old':'Phone not calibrated'}</span> <button class=lnk data-act=calib>Calibrate</button></p>`};
@@ -132,7 +132,7 @@ function stSVG(r,X,Y,T,C,o,st){let g='';const k=T.s/100,gr=r.grid||{x:[],y:[]},e
  if(o.live&&S.pend)g+=`<circle cx="${X(S.pend.x)}" cy="${Y(S.pend.y)}" r="7" ${st(C.hv,'#fff',2)}/>`;
  return g}
 function stPanel(r){const t=S.st,s=S.sec[t];let h='';
- if(S.ar)h+=`<div class=ar-cta><div class=grow><b>Place with AR</b><p>Start at the element on grid ${r.grid.x.length&&r.grid.y.length?'A/1':'origin'}, then the next one along grid A. Aim at each element's base, or hold the phone against it, and tap.</p>${calNote()}</div><button class="btn go" data-act=arSt>Start</button></div>`;
+ if(S.ar)h+=`<div class=ar-cta><div class=grow><b>Place with AR</b><p>${r.pts.length>=2||r.els.some(e=>e.t==='col')?'In AR, tap Align first and capture two of this room’s corners or columns, far apart, so new elements line up with the walls. Then aim':'Start at the element on grid '+(r.grid.x.length&&r.grid.y.length?'A/1':'origin')+', then the next one along grid A. Aim'} at each element's base, or hold the phone against it, and tap.</p>${calNote()}</div><button class="btn go" data-act=arSt>Start</button></div>`;
  const inp=(k,l,v)=>`<label class=f>${l}<input type=number inputmode=decimal step=any data-sec=${k} value="${esc(v)}"></label>`;
  h+=`<div class=box><div class=chips style="margin-bottom:12px">${Object.keys(ST).map(k=>`<button class=chip aria-pressed="${t===k}" data-act=stT data-t=${k}>${ST[k].n}</button>`).join('')}</div>`;
  if(t==='col')h+=`<div class=chips style="margin-bottom:10px"><button class=chip aria-pressed="${s.shape!=='round'}" data-act=stShape data-v=rect>Rectangular</button><button class=chip aria-pressed="${s.shape==='round'}" data-act=stShape data-v=round>Round</button></div>`;
@@ -871,7 +871,7 @@ async function startAR(kind,opt){const ov=$('#ar');opt=opt||{};
  A={kind,opt,pts:[],els:[],pend:null,pins:[],ctl:[],checks:[],ref0:null,poses:[],sc:[],mode:kind==='pivot'?'touch':(opt.mode||(getCal().pivot?S.arMode||'aim':'aim')),hit:null,mat:null,last:null,floorY:null,h:null,cancel:false,n:0,track:'init',lost:0,jumps:0,burst:null,t0:performance.now(),tg:{},q:{v:0,w:0},refT:null,lockT:null};
  ov.hidden=false;ov.dataset.kind=kind;$('#arRead').textContent='Starting AR…';$('#arSess').textContent='';$('#arPick').hidden=true;
  const show=(k,v)=>{const b=$(`[data-ar=${k}]`);if(b)b.hidden=!v};
- show('mode',kind!=='pivot');show('ctl',kind==='walls'||kind==='st');show('chk',kind==='walls'||kind==='st');show('pin',kind==='walls'||kind==='st');show('floor',kind==='walls'||kind==='st');show('ceil',kind==='walls'||kind==='st');
+ show('mode',kind!=='pivot');show('ctl',kind==='walls'||kind==='st');show('align',(kind==='walls'||kind==='st')&&refCands().length>=2);show('chk',kind==='walls'||kind==='st');show('pin',kind==='walls'||kind==='st');show('floor',kind==='walls'||kind==='st');show('ceil',kind==='walls'||kind==='st');
  $('[data-ar=add]').textContent=kind==='st'?'+ '+ST[S.st].p:kind==='pivot'?'Capture':kind==='scale'?'+ Point':'+ Corner';
  arMsg(kind==='pivot'?'Hold the middle of the phone’s bottom edge on the tape cross. Keep still and tap Capture.':kind==='scale'?'Put the reference on baseline end A, keep still and tap + Point.':'Move the phone slowly so it can see the floor and walls.');
  try{const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hit-test','dom-overlay','local-floor','camera-access'],domOverlay:{root:ov}});A.s=s;
@@ -926,7 +926,7 @@ function updAR(){if(!A)return;trackPill();qualityUI();const lk=$('#arLock');lk.h
  if(!t)arMsg(A.track==='lost'?'Tracking lost. Point the camera at a textured area and move slowly.':A.mode==='aim'?'Sweep the phone slowly over the floor until the ring turns orange.':'Move slowly until tracking is good.');
  else arMsg(A.ctl.length<2&&S.sv.ctrl.some(m=>m.level===S.room.level)&&!A.pts.length?'Start with Control: capture two or more markers so the room lands on the floor plan.':A.mode==='aim'?'Put the ring exactly where the walls meet on the floor, hold still, then tap + Corner.':'Hold the phone’s bottom edge in the corner, hold still, then tap + Corner.');
  mini(A.pts,t)}
-function sessTxt(){let s='';if(A.ctl.length)s+=' · '+A.ctl.length+' control';const r=liveReg();if(r)s+=' (fit '+mm(r.max)+')';if(A.checks.length){s+=' · drift '+mm(A.checks[A.checks.length-1].d)}if(A.h!=null)s+=' · H '+A.h.toFixed(2)+' m';return s}
+function sessTxt(){let s='';if(A.ctl.length)s+=' · '+A.ctl.length+' control';const r=liveReg();if(r)s+=' (fit '+mm(r.max)+')';if(A.refs&&A.refs.length){const q=liveRef();s+=' · aligned to '+A.refs.map(x=>x.lab).join(', ')+(q?' (fit '+mm(q.max)+')':'')}if(A.checks.length){s+=' · drift '+mm(A.checks[A.checks.length-1].d)}if(A.h!=null)s+=' · H '+A.h.toFixed(2)+' m';return s}
 function liveReg(){if(!A||new Set(A.ctl.map(c=>c.m)).size<2)return null;return Geo.helmert(A.ctl.map(c=>({s:{x:c.c.x,y:c.c.z},t:mk(S.sv,c.m)})),{fixScale:scaleK()})}
 function mini(caps,t,els){const pts=[...caps,...(t?[t]:[])];if(!pts.length){$('#arMini').innerHTML='';return}const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z);const x0=Math.min(...xs),z0=Math.min(...zs),sp=Math.max(Math.max(...xs)-x0,Math.max(...zs)-z0,1);const P=p=>[((p.x-x0)/sp*90+10).toFixed(1),((p.z-z0)/sp*90+10).toFixed(1)];
  $('#arMini').innerHTML=(els?els.map(e=>e.b?`<line x1="${P(e.a)[0]}" y1="${P(e.a)[1]}" x2="${P(e.b)[0]}" y2="${P(e.b)[1]}" stroke="#fff" stroke-width="3"/>`:`<rect x="${P(e.a)[0]-3}" y="${P(e.a)[1]-3}" width="6" height="6" fill="#fff"/>`).join(''):`<polyline points="${caps.map(p=>P(p).join(',')).join(' ')}" fill="none" stroke="#fff" stroke-width="2.5"/>`)
@@ -934,7 +934,7 @@ function mini(caps,t,els){const pts=[...caps,...(t?[t]:[])];if(!pts.length){$('#
 function updARst(t){const pts=A.els.flatMap(e=>e.b?[e.a,e.b]:[e.a]);const n=A.els.length;let read=n+' element'+(n===1?'':'s');
  const last=A.pend||pts[pts.length-1];if(t&&last)read+=' · '+hz(t,last).toFixed(3)+' m';$('#arRead').textContent=read;$('#arSess').textContent=sessTxt().replace(/^ · /,'');
  const lin=LIN(S.st),nm=ST[S.st].n.toLowerCase();
- arMsg(!t?(A.track==='lost'?'Tracking lost. Point the camera at a textured area and move slowly.':'Sweep the phone slowly over the floor until the ring turns orange.'):lin?(A.pend?'Now the end of the '+nm+', hold still, tap.':'Put the reference on the start of the '+nm+' centre line, hold still, tap.'):(A.mode==='aim'?'Put the ring on the floor at the centre of the '+nm+' base, hold still, tap.':'Hold the phone against the '+nm+', centred on it, hold still, tap.'));
+ arMsg(!t?(A.track==='lost'?'Tracking lost. Point the camera at a textured area and move slowly.':'Sweep the phone slowly over the floor until the ring turns orange.'):!liveRef()&&!liveReg()&&!A.els.length&&refCands().length>=2?'First tap Align and capture two of this room’s corners or columns, far apart, so the elements land in the right place.':lin?(A.pend?'Now the end of the '+nm+', hold still, tap.':'Put the reference on the start of the '+nm+' centre line, hold still, tap.'):(A.mode==='aim'?'Put the ring on the floor at the centre of the '+nm+' base, hold still, tap.':'Hold the phone against the '+nm+', centred on it, hold still, tap.'));
  mini(pts.concat(A.pend?[A.pend]:[]),t,A.els)}
 function updPivot(t){const n=A.poses.length,r=n>=3?Geo.pivot(A.poses.map(p=>p.mat)):null;
  $('#arRead').textContent=n+' of 8 positions'+(r&&!r.err?' · spread '+mm(r.max):'');
@@ -946,12 +946,23 @@ function updMode(){const b=$('[data-ar=mode]');if(b)b.textContent=A.mode==='aim'
 function pickMarker(){const ms=S.sv.ctrl.filter(m=>m.level===S.room.level);const p=$('#arPick');
  if(!ms.length){toast('No control markers on '+S.room.level+'. Add them in Floor plan, or use Check to control drift.');return}
  p.innerHTML=`<b>Which marker is under the reference?</b><div class=row>${ms.map(m=>`<button class=ib data-arm="${esc(m.id)}">${esc(m.lab)}${A.ctl.some(c=>c.m===m.id)?' ✓':''}</button>`).join('')}<button class=ib data-arm="">Cancel</button></div>`;p.hidden=false}
+/* reference points already in the room (corners, columns): capturing two of them puts a new AR session in the room's own frame */
+function refCands(){const r=S.room;if(!r)return[];const out=r.pts.map((p,i)=>({id:'c'+i,lab:'C'+(i+1),x:p.x,y:p.y,k:'c'}));
+ for(const e of r.els)if(e.t==='col')out.push({id:'e'+e.id,lab:e.lab||'Col',x:e.x,y:e.y,k:'e'});return out}
+function pickRef(){const cs=refCands(),p=$('#arPick');if(cs.length<2){toast('This room has no corners or columns to align to yet');return}
+ const xs=cs.map(c=>c.x),ys=cs.map(c=>c.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),W=300,H=170,pd=22,k=Math.min((W-2*pd)/Math.max(.1,x1-x0),(H-2*pd)/Math.max(.1,y1-y0));
+ const X=x=>pd+(x-x0)*k+((W-2*pd)-(x1-x0)*k)/2,Y=y=>pd+(y-y0)*k+((H-2*pd)-(y1-y0)*k)/2,done=new Set((A.refs||[]).map(q=>q.id));const r=S.room;
+ const outline=r.pts.length>1?`<polyline points="${[...r.pts,...(r.closed?[r.pts[0]]:[])].map(q=>X(q.x)+','+Y(q.y)).join(' ')}" fill="none" stroke="#8aa0b8" stroke-width="2"/>`:'';
+ p.innerHTML=`<b>Aim at a corner or column the room already has, then tap it here</b><svg viewBox="0 0 ${W} ${H}" style="width:100%;background:#0e1114;border-radius:10px">${outline}${cs.map(c=>`<g data-arr="${esc(c.id)}" style="cursor:pointer"><circle cx="${X(c.x)}" cy="${Y(c.y)}" r="15" fill="${done.has(c.id)?'#2f9e5b':c.k==='e'?'#5b6b7c':'#e8590c'}" stroke="#fff" stroke-width="2"/><text x="${X(c.x)}" y="${Y(c.y)+5}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">${esc(c.lab)}</text></g>`).join('')}</svg>
+ <div class="small" style="color:#cfd6de">${(A.refs||[]).length?(A.refs.length)+' captured. Two far apart are enough; three are better.':'Pick two points far apart, for example opposite corners.'}</div><div class=row><button class=ib data-arr="">Cancel</button></div>`;p.hidden=false}
+function liveRef(){if(!A||!A.refs||new Set(A.refs.map(q=>q.id)).size<2)return null;return Geo.helmert(A.refs.map(q=>({s:{x:q.c.x,y:q.c.z},t:q.p})),{fixScale:scaleK()})}
 async function arAct(k,arg){if(!A||!A.s)return;
  if(k==='mode'){if(!A.hs){toast('This phone cannot aim at surfaces; phone edge mode only');return}A.mode=A.mode==='aim'?'touch':'aim';S.arMode=A.mode;updMode();return}
  if(k==='undo'){if(A.kind==='pivot')A.poses.pop();else if(A.kind==='scale')A.sc.pop();else if(A.kind==='st'){if(A.pend)A.pend=null;else A.els.pop()}else A.pts.pop();updAR();return}
  if(k==='done'){A.s.end();return}
  if(k==='cancel'){A.cancel=true;A.s.end();return}
  if(k==='ctl'){pickMarker();return}
+ if(k==='align'){pickRef();return}
  if(k==='ceil'&&A.floorY==null){toast('Tap Floor first');return}
  if(!tgt()){toast('No position yet. Move the phone slowly.');return}
  const c=await capture();if(!c||!A)return;
@@ -960,6 +971,7 @@ async function arAct(k,arg){if(!A||!A.s)return;
   else if(A.kind==='scale'){A.sc.push(c)}
   else if(A.kind==='st'){const sec={...S.sec[S.st]};if(LIN(S.st)){if(!A.pend){A.pend=c;toast('Start set. Now the end.')}else{A.els.push({t:S.st,sec,a:A.pend,b:c});A.pend=null}}else A.els.push({t:S.st,sec,a:c})}
   else A.pts.push(c)}
+ else if(k==='ref'){const q=refCands().find(x=>x.id===arg);if(q){A.refs=(A.refs||[]).filter(x=>x.id!==arg);A.refs.push({id:q.id,lab:q.lab,p:{x:q.x,y:q.y},c});const r=liveRef();toast(q.lab+' captured'+(r?'. Aligned to the room, fit '+mm(r.max)+' worst':'. Now one more, far from it.'))}}
  else if(k==='marker'){A.ctl.push({m:arg,c});const r=liveReg();toast('Marker '+mk(S.sv,arg).lab+' captured'+(r?'. Fit to control '+mm(r.max)+' worst':''))}
  else if(k==='chk'){if(!A.ref0){A.ref0=c;toast('Check point set. Come back to the same mark now and then, and at the end, and tap Check again.')}else{const dx=c.x-A.ref0.x,dz=c.z-A.ref0.z,d=Math.hypot(dx,dz);A.checks.push({t:c.t,dx,dz,d});toast('Drift since start: '+mm(d)+(d>.03?'. That is large; recapture recent points if you can.':''))}}
  else if(k==='pin'){A.pins.push(c);toast('Pin dropped. Add details after you finish.')}
@@ -968,7 +980,7 @@ async function arAct(k,arg){if(!A||!A.s)return;
  updAR()}
 $('#arCtl').addEventListener('beforexrselect',e=>e.preventDefault());$('#arPick').addEventListener('beforexrselect',e=>e.preventDefault());
 $('#arCtl').addEventListener('click',e=>{const b=e.target.closest('[data-ar]');if(b)arAct(b.dataset.ar)});
-$('#arPick').addEventListener('click',e=>{const b=e.target.closest('[data-arm]');if(!b)return;$('#arPick').hidden=true;if(b.dataset.arm)arAct('marker',b.dataset.arm)});
+$('#arPick').addEventListener('click',e=>{const rb=e.target.closest('[data-arr]');if(rb){$('#arPick').hidden=true;if(rb.dataset.arr)arAct('ref',rb.dataset.arr);return}const b=e.target.closest('[data-arm]');if(!b)return;$('#arPick').hidden=true;if(b.dataset.arm)arAct('marker',b.dataset.arm)});
 
 /* ---------- processing a session: drift, scale, control fit, quality ---------- */
 function processAR(a){const k=scaleK(),t0=a.ref0?a.ref0.t:0,useDrift=a.checks.length>0;
@@ -976,26 +988,28 @@ function processAR(a){const k=scaleK(),t0=a.ref0?a.ref0.t:0,useDrift=a.checks.le
  const pts=a.pts.map(fix),els=a.els.map(e=>({...e,a:fix(e.a),b:e.b?fix(e.b):null})),pins=a.pins.map(fix),ctl=a.ctl.map(c=>({m:c.m,c:fix(c.c)}));
  const all=[...pts,...els.flatMap(e=>e.b?[e.a,e.b]:[e.a])];
  let reg=null,T=null;
+ let local=false;const refs=(a.refs||[]).map(q=>({...q,c:fix(q.c)}));
  if(new Set(ctl.map(c=>c.m)).size>=2){reg=Geo.helmert(ctl.map(c=>({s:{x:c.c.x,y:c.c.z},t:mk(S.sv,c.m)})),{fixScale:k});T=p=>Geo.apply2(reg,{x:p.x,y:p.z})}
+ else if(new Set(refs.map(q=>q.id)).size>=2){reg=Geo.helmert(refs.map(q=>({s:{x:q.c.x,y:q.c.z},t:q.p})),{fixScale:k});T=p=>Geo.apply2(reg,{x:p.x,y:p.z});local=true}
  const caps=[...a.pts,...a.els.flatMap(e=>e.b?[e.a,e.b]:[e.a]),...a.ctl.map(c=>c.c)];
  const spread=caps.length?Math.max(...caps.map(c=>c.sd||0)):0,drift=a.checks.length?Math.max(...a.checks.map(c=>c.d)):null;
  const cal=getCal(),usedTouch=caps.some(c=>c.mode==='touch');
  const q={reg:reg?reg.max:null,drift,spread,pivot:usedTouch?(cal.pivot?cal.pivot.rms:.05):null,lost:a.lost>0&&!a.checks.length,unchecked:!reg&&!a.checks.length};
  const gr=Geo.grade(q);
- return{pts,els,pins,ctl,reg,T,k,q,grade:gr,usedTouch,n:all.length,drift,spread}}
+ return{pts,els,pins,ctl,reg,T,k,q,grade:gr,usedTouch,n:all.length,drift,spread,local,refs}}
 
 function endAR(){const ov=$('#ar');ov.hidden=true;$('#arPick').hidden=true;tgOverlay([],1,1);const a=A;A=null;if(!a||a.cancel)return;
  if(a.kind==='pivot')return finishPivot(a);if(a.kind==='scale')return finishScale(a);
  const P=processAR(a);if(!P.n&&!P.pins.length){toast('AR closed with nothing captured');return}
  const g=P.grade,c=getCal();
  const rows=[['Points captured',String(P.n)+(a.pins.length?' + '+a.pins.length+' pins':'')],['Capture steadiness','worst '+mm(P.spread)],
-  ['Control fit',P.reg?P.reg.n+' observations, RMS '+mm(P.reg.rms)+', worst '+mm(P.reg.max):a.ctl.length?'1 marker: room anchored, set its rotation on the floor plan':'None. Room is in its own local coordinates'],
+  ['Control fit',P.local?'Aligned to this room’s '+P.refs.map(q=>q.lab).join(', ')+': RMS '+mm(P.reg.rms)+', worst '+mm(P.reg.max):P.reg?P.reg.n+' observations, RMS '+mm(P.reg.rms)+', worst '+mm(P.reg.max):a.ctl.length?'1 marker: room anchored, set its rotation on the floor plan':refCands().length>=2?'Not aligned. Use Align on two existing corners or columns, or these will not line up with what the room already has':'None. Room is in its own local coordinates'],
   ['Printed targets',Object.keys(a.tg||{}).length?Object.keys(a.tg).map(k=>'T'+k).join(', ')+' recognised':'None seen'],
   ['Drift check',a.checks.length?a.checks.length+' check'+(a.checks.length>1?'s':'')+', largest '+mm(P.drift)+', spread back over the session':'Not checked'],
   ['Scale',P.k!==1?'Corrected by '+((P.k-1)*100).toFixed(2)+'% from the baseline check':c.scale?'Checked, no correction needed':'Not checked'],
   ['Reference point',P.usedTouch?(c.pivot?'Phone edge, calibrated to '+mm(c.pivot.rms):'Phone edge, not calibrated'):'Aimed at surfaces']];
  if(a.lost)rows.push(['Tracking','Lost '+a.lost+' time'+(a.lost>1?'s':'')+(a.jumps?', jumped '+a.jumps:'')]);
- if(P.reg)rows.push(['Residuals',P.reg.res.map((r,i)=>esc(mk(S.sv,P.ctl[i].m).lab)+' '+mm(r.d)).join(' · ')]);
+ if(P.reg)rows.push(['Residuals',P.reg.res.map((r,i)=>esc(P.local?P.refs[i].lab:mk(S.sv,P.ctl[i].m).lab)+' '+mm(r.d)).join(' · ')]);
  sheet(`<div class=stack><div class=row style="gap:14px"><span class="grade g${g.g}">${g.g}</span><div class=grow><h2 style="margin:0">Session check</h2><p class="mut small" style="margin:0">${esc(g.t)}</p></div></div>
   <table class=kv><tbody>${rows.map(([k,v])=>`<tr><th>${esc(k)}</th><td>${v.includes('<')?v:esc(v)}</td></tr>`).join('')}</tbody></table>
   ${a.kind==='walls'&&S.room.pts.length?'<p class="small mut">Accepting replaces this room’s current walls.</p>':''}
@@ -1004,7 +1018,7 @@ function endAR(){const ov=$('#ar');ov.hidden=true;$('#arPick').hidden=true;tgOve
 
 function commitAR(a,P){const r=S.room,sv=S.sv;let T,tie;
  if(P.T){/* floor coordinates; bring them into the room's own frame if it is already placed */
-  const inv=r.pos&&(r.anch>=2||r.els.length||r.pts.length)&&a.kind==='st'?r.pos:null;
+  const inv=!P.local&&r.pos&&(r.anch>=2||r.els.length||r.pts.length)&&a.kind==='st'?r.pos:null;
   T=p=>{const f=P.T(p);if(!inv)return{x:r3(f.x),y:r3(f.y)};const c=Math.cos(-(inv.rot||0)*Math.PI/180),s=Math.sin(-(inv.rot||0)*Math.PI/180),x=f.x-inv.x,y=f.y-inv.y;return{x:r3(x*c-y*s),y:r3(x*s+y*c)}}}
  else{const all=a.kind==='st'?P.els.flatMap(e=>e.b?[e.a,e.b]:[e.a]):P.pts;const o=all[0]||{x:0,z:0},nx=all.find(q=>hz(q,o)>.3),th=nx?Math.atan2(nx.z-o.z,nx.x-o.x):0,c=Math.cos(-th),sn=Math.sin(-th);
   const ref=a.kind==='st'?{x:r.grid.x.length?r.grid.x[0]:0,y:r.grid.y.length?r.grid.y[0]:0}:{x:0,y:0};
